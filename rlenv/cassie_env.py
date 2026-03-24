@@ -766,3 +766,8 @@ class CassieEnv:
 
     def get_tarsus_pos(self, base_pos, base_rot, motor_pos):
         return self.cassie_fk.get_tarsus_pos(motor_pos, base_pos, base_rot)
+
+    def get_joint_states(self):
+        joint_pos = self.qpos[self.motor_idx]
+        joint_vel = self.qvel[self.motor_vel_idx]
+        return joint_pos, joint_vel

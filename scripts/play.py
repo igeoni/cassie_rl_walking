@@ -9,6 +9,9 @@ from configs.defaults import ROOT_PATH
 tf.compat.v1.logging.set_verbosity(tf.compat.v1.logging.ERROR)
 import argparse
 
+import rospy
+from sensor_msgs.msg import JointState
+
 model_folder = ROOT_PATH + "/ckpts/"
 
 def get_args():
@@ -30,11 +33,21 @@ args = get_args()
 test_model = args.test_model
 test_episode_len = args.test_episode_len
 
+def publish_joint_states(pub, names, pos, vel):
+    msg = JointState()
+    msg.header.stamp = rospy.Time.now()
+    msg.name = names
+    msg.position = list(pos)
+    msg.velocity = list(vel)
+    pub.publish(msg)
+
 
 def main():
     """
     restore latest model from ckpt
     """
+    rospy.init_node("cassie_joint_state_pub", anonymous=True)
+    joint_pub = rospy.Publisher("/joint_states", JointState, queue_size=10)
     
     env = CassieEnv(config=config_play)
     model_dir = model_folder + test_model
@@ -60,12 +73,20 @@ def main():
     U.load_state(model_path)
 
     draw_state = env.render()
-    while draw_state:
+    while draw_state and not rospy.is_shutdown():
         obs_vf, obs_pol = env.reset()
         for _ in range(test_episode_len):
+            if rospy.is_shutdown():
+                break
             if not env.vis.ispaused():
                 ac = pi.act(stochastic=False, ob_vf=obs_vf, ob_pol=obs_pol)[0]
                 obs_vf, obs_pol, reward, done, info = env.step(ac)
+                joint_pos, joint_vel = env.get_joint_states()
+                joint_names = [f"joint_{i}" for i in range(10)]
+                publish_joint_states(joint_pub, joint_names, joint_pos, joint_vel)
+                print("joint_pos:", joint_pos)
+                print("joint_vel:", joint_vel)
+                
                 draw_state = env.render()
                 if done:
                     env.reset()
@@ -73,6 +94,7 @@ def main():
             else:
                 while env.vis.ispaused() and draw_state:
                     draw_state = env.render()
+
 
 
 if __name__ == "__main__":
